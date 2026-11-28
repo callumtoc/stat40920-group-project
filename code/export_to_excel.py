@@ -7,7 +7,8 @@ from openpyxl.utils import get_column_letter
 from load_data import SECTORS, OUTPUT_DIR
 from portfolio_utils import (RISK_FREE_RATE, ESTIMATION_START, ESTIMATION_END, WEIGHT_LIMITS, SEED, N_SIMULATIONS,
                              HORIZON_MONTHS, INITIAL_FUND, REBALANCE_MONTHS, REBALANCE_FREQUENCIES,
-                             BACKTEST_START, BACKTEST_END, PORTFOLIO_KEYS, PORTFOLIO_LABELS)
+                             BACKTEST_START, BACKTEST_END, PORTFOLIO_KEYS, PORTFOLIO_LABELS, CRISIS_PERIODS,
+                             HISTORY_START, HISTORY_END, OUT_OF_SAMPLE_END)
 
 # Builds output/results.xlsx: every output table, formatted and ready to copy into the group workbook.
 # It only reads the CSVs and PNGs written by the other scripts, so run it last.
@@ -27,7 +28,11 @@ forecast_percentiles_dfs = {portfolio: pd.read_csv(OUTPUT_DIR / f"forecast_perce
                             for portfolio in PORTFOLIO_KEYS}
 backtest_df = pd.read_csv(OUTPUT_DIR / "backtest_rebalancing.csv")
 mc_rebalancing_df = pd.read_csv(OUTPUT_DIR / "mc_rebalancing_comparison.csv")
-chart_files = ["efficient_frontier.png", "forecast_fan_A.png", "forecast_fan_B.png", "forecast_fan_C.png"]
+historical_df = pd.read_csv(OUTPUT_DIR / "historical_performance.csv", index_col=0)      # from run_historical.py
+historical_crises_df = pd.read_csv(OUTPUT_DIR / "historical_crises.csv", index_col=0)
+historical_oos_df = pd.read_csv(OUTPUT_DIR / "historical_out_of_sample.csv", index_col=0)
+chart_files = ["efficient_frontier.png", "forecast_fan_A.png", "forecast_fan_B.png", "forecast_fan_C.png",
+               "historical_growth.png"]
 
 # --- reshape into the tables shown in the workbook ---
 frequency_names = {months: name for name, months in REBALANCE_FREQUENCIES.items()}   # 12 -> "Annual"
@@ -70,6 +75,8 @@ settings_df = pd.DataFrame({"Value": {
     "Forecast horizon": f"{HORIZON_MONTHS} months",
     "Random seed": SEED,
     "Backtest window": f"{BACKTEST_START} to {BACKTEST_END}",
+    "Historical comparison window": f"{HISTORY_START} to {HISTORY_END}",
+    "Out-of-sample check: estimated up to": OUT_OF_SAMPLE_END,
 }})
 
 # header text for each table's label column
@@ -81,6 +88,7 @@ for stats_df in summary_stats_dfs.values():
 forecast_likelihood_df.index.name = "Likelihood"
 for percentiles_df in forecast_percentiles_dfs.values():
     percentiles_df.index.name = "Month"
+historical_df.index.name = historical_crises_df.index.name = historical_oos_df.index.name = "Portfolio"
 
 # --- formatting: matches the group workbook's cleaned tables ---
 PERCENT, DOLLARS, TWO_DP, THREE_DP, TIMES = "0.00%", '"$"#,##0', "0.00", "0.000", '0.00"x"'
@@ -178,6 +186,19 @@ write_table(sheet, mc_rebalancing_df, 1, f"Rebalancing frequencies compared on t
 
 for sheet in workbook.worksheets:
     fit_columns(sheet)
+sheet = workbook.create_sheet("Historical")
+next_row = write_table(sheet, historical_df, 1,
+                       f"Growth of ${INITIAL_FUND:,}, {HISTORY_START} to {HISTORY_END} (weights estimated on "
+                       f"{ESTIMATION_START[:4]}-{ESTIMATION_END[:4]} data)",
+                       column_formats={"Final value ($)": DOLLARS, "Annualised return": PERCENT,
+                                       "Annualised vol": PERCENT, "Max drawdown": PERCENT})
+next_row = write_table(sheet, historical_crises_df, next_row, "Returns during market falls",
+                       column_formats=dict.fromkeys(historical_crises_df.columns, PERCENT))
+write_table(sheet, historical_oos_df, next_row,
+            f"Out-of-sample check: weights estimated on {ESTIMATION_START[:4]}-{OUT_OF_SAMPLE_END[:4]} data only, "
+            f"measured over {HISTORY_START} to {HISTORY_END}",
+            column_formats={"Final value ($)": DOLLARS, "Annualised return": PERCENT, "Max drawdown": PERCENT,
+                            "In-sample final value ($)": DOLLARS, **dict.fromkeys(SECTORS, PERCENT)})
 
 sheet = workbook.create_sheet("Charts")
 image_row = 1
