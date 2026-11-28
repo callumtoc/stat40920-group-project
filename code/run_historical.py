@@ -42,7 +42,8 @@ crisis_df = pd.DataFrame({
     for crisis, (start, end) in CRISIS_PERIODS.items()})
 
 # chart: growth of $1m, direct labels at the line ends (colours alone don't identify the lines)
-colors = {PORTFOLIO_LABELS["A"]: "#257de0", PORTFOLIO_LABELS["B"]: "#f47230", PORTFOLIO_LABELS["C"]: "#00b894",
+# same colours as the efficient frontier chart (plot_efficient_frontier.py): A green, B orange, C red
+colors = {PORTFOLIO_LABELS["A"]: "green", PORTFOLIO_LABELS["B"]: "orange", PORTFOLIO_LABELS["C"]: "red",
           "US market": "#6b6b6b"}
 fig, ax = plt.subplots(figsize=(9, 5))
 for name, values in fund_values_df.items():
@@ -53,7 +54,7 @@ for start, end in CRISIS_PERIODS.values():
     ax.axvspan(pd.Timestamp(start), pd.Timestamp(end), color="#dddddd", alpha=0.5, lw=0)
 ax.axhline(INITIAL_FUND / 1e6, color="#999999", lw=0.8)
 ax.set_ylabel("Value of \\$1m invested (\\$m)")   # \\$ = a literal $ in matplotlib
-ax.set_title(f"Growth of \\$1m, {HISTORY_START[:4]}–{HISTORY_END[:4]} (shaded: crisis periods)")
+ax.set_title(f"Growth of \\$1 million: our portfolios vs the US stock market, {HISTORY_START[:4]}–{HISTORY_END[:4]}")
 ax.legend(loc="upper left", frameon=False)
 ax.grid(True, alpha=0.3)
 for side in ("top", "right"):
